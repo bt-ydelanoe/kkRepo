@@ -33,9 +33,15 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
 import org.springframework.session.web.http.SessionRepositoryFilter;
@@ -45,6 +51,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @Component
 @Order(RepositorySecurityFilter.FILTER_ORDER)
 public class RepositorySecurityFilter extends OncePerRequestFilter {
+  private static final Logger log = LoggerFactory.getLogger(RepositorySecurityFilter.class);
   static final int FILTER_ORDER = SessionRepositoryFilter.DEFAULT_ORDER + 20;
   public static final String REPOSITORY_RECORD_ATTRIBUTE =
       RepositorySecurityFilter.class.getName() + ".REPOSITORY_RECORD";
@@ -77,10 +84,30 @@ public class RepositorySecurityFilter extends OncePerRequestFilter {
   private ConanAuthService conanAuth;
   private com.github.klboke.kkrepo.server.gitlfs.GitLfsAccess gitLfsAccess;
   private com.github.klboke.kkrepo.server.ohpm.OhpmAccess ohpmAccess;
+  private Set<String> anonymousWriteRepositories = Set.of();
 
   @Autowired
   void setOhpmAccess(com.github.klboke.kkrepo.server.ohpm.OhpmAccess access) {
     this.ohpmAccess = access;
+  }
+
+  /**
+   * Nexus-compatible opt-in: lets the anonymous subject attempt PUT/DELETE on the listed
+   * repositories. Its roles still decide; static per-replica configuration.
+   */
+  @Autowired
+  void setAnonymousWriteRepositories(
+      @Value("${kkrepo.security.anonymous.write-repositories:}") String repositories) {
+    this.anonymousWriteRepositories = repositories == null || repositories.isBlank()
+        ? Set.of()
+        : Arrays.stream(repositories.split(","))
+            .map(String::trim)
+            .filter(name -> !name.isEmpty())
+            .collect(Collectors.toUnmodifiableSet());
+    if (!anonymousWriteRepositories.isEmpty()) {
+      log.warn("Anonymous PUT/DELETE is enabled for repositories {}; the anonymous user's roles "
+          + "authorize these requests", anonymousWriteRepositories.stream().sorted().toList());
+    }
   }
 
   @Autowired
@@ -244,7 +271,8 @@ public class RepositorySecurityFilter extends OncePerRequestFilter {
       boolean explicitCredential = terraformUrlToken != null
           || authenticationService.hasPresentedCredentials(request);
       authenticated = !explicitCredential
-              && target.readOnly(repository.get().format())
+              && (target.readOnly(repository.get().format())
+                  || anonymousWriteAllowed(repository.get(), target))
               && !isSwiftLogin(repository.get(), target)
               && !isConanCredentialRoute(repository.get(), target)
           ? authenticationService.authenticateAnonymous()
@@ -622,6 +650,16 @@ public class RepositorySecurityFilter extends OncePerRequestFilter {
       return;
     }
     response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Authentication required");
+  }
+
+  /**
+   * Only PUT/DELETE qualify: without CORS, browsers cannot send them cross-site, so a page visited
+   * on the internal network cannot drive anonymous uploads (unlike multipart/form POST).
+   */
+  private boolean anonymousWriteAllowed(RepositoryRecord repository, RepositoryRequest target) {
+    return anonymousWriteRepositories.contains(repository.name())
+        && !target.componentUploadRoute()
+        && ("PUT".equalsIgnoreCase(target.method()) || "DELETE".equalsIgnoreCase(target.method()));
   }
 
   private static boolean isSwiftLogin(

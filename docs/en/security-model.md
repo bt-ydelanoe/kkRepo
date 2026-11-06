@@ -119,6 +119,26 @@ Anonymous read is persisted in the shared database and disabled by default for n
 
 After setup, manage anonymous access through **Security > Anonymous** in the administration UI or the security REST APIs. There is no application property that overrides the persisted setting. Enable anonymous access only when public read behavior is intentional, and review which repositories are readable before exposing the service externally.
 
+### Anonymous Writes (opt-in)
+
+By default the anonymous user only authorizes read-only repository requests. Unauthenticated uploads and deletes receive `401` with a `WWW-Authenticate` challenge, even when the anonymous user's roles grant `add`, `edit`, or `delete`.
+
+During a Nexus migration, clients that relied on Nexus accepting anonymous deploys can be kept working for specific repositories:
+
+```bash
+KKREPO_ANONYMOUS_WRITE_REPOSITORIES=maven-snapshots,maven-releases
+```
+
+- Names are exact and case-sensitive; wildcards are not supported. Empty (the default) disables the feature.
+- Only unauthenticated `PUT` and `DELETE` requests to `/repository/<name>/...` qualify. `POST` requests and the component upload API still require credentials, because browsers can send them cross-site.
+- Anonymous access must be enabled, and the anonymous user's roles still decide. Missing privileges return `401`, so clients with configured credentials retry with them.
+- Explicit invalid credentials never fall back to the anonymous user.
+- Uploads are attributed to the anonymous user. Maven does not send credentials until challenged, so even clients with configured credentials upload as anonymous to these repositories.
+- Docker and Git LFS writes are not affected.
+- The setting is read at startup on each replica; configure the same value on every replica.
+
+Grant the anonymous user only the repository-scoped privileges it needs (for example `nx-repository-view-maven2-maven-snapshots-add` and `-edit`), not `nx-repository-view-*-*-*`.
+
 ## API Keys And Tokens
 
 kkrepo stores API-key compatibility data in the shared database. Raw user-facing tokens are protected as encrypted payloads, and lookup uses hashed material rather than plaintext tokens.
