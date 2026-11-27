@@ -111,6 +111,26 @@ CI 用户应使用最小权限角色。除非确实是管理自动化，否则�
 
 初始化完成后，通过管理界面的 **Security > Anonymous** 或安全 REST API 管理 anonymous access。应用配置不再提供覆盖数据库状态的开关。只有明确需要公开读取时才启用 anonymous access；对外暴露服务前，应审查哪些仓库可读。
 
+### Anonymous 写入（显式开启）
+
+默认情况下，anonymous 用户只用于只读仓库请求。即使 anonymous 用户的角色授予了 `add`、`edit` 或 `delete`，未认证的上传和删除也会返回带 `WWW-Authenticate` challenge 的 `401`。
+
+从 Nexus 迁移期间，如果客户端依赖 Nexus 接受 anonymous 部署，可以对指定仓库保持该行为：
+
+```bash
+KKREPO_ANONYMOUS_WRITE_REPOSITORIES=maven-snapshots,maven-releases
+```
+
+- 仓库名精确匹配且区分大小写，不支持通配符。留空（默认）表示关闭。
+- 只有发往 `/repository/<name>/...` 的未认证 `PUT` 和 `DELETE` 请求适用。`POST` 请求和 component upload API 仍需凭据，因为浏览器可以跨站发送它们。
+- 必须启用 anonymous access，且仍由 anonymous 用户的角色决定。缺少权限时返回 `401`，已配置凭据的客户端会携带凭据重试。
+- 显式提供的错误凭据永远不会降级为 anonymous 用户。
+- 上传记录归属 anonymous 用户。Maven 在收到 challenge 前不发送凭据，因此即使配置了凭据的客户端，向这些仓库上传时也会记录为 anonymous。
+- Docker 和 Git LFS 写入不受影响。
+- 每个副本在启动时读取该配置；所有副本必须配置相同的值。
+
+只为 anonymous 用户授予所需的仓库级权限（例如 `nx-repository-view-maven2-maven-snapshots-add` 和 `-edit`），不要授予 `nx-repository-view-*-*-*`。
+
 ## API Key 和 Token
 
 kkrepo 将 API-key 兼容数据存储在共享数据库中。用户可见原始 token 以加密 payload 保护，查找使用 hash 材料而不是明文 token。

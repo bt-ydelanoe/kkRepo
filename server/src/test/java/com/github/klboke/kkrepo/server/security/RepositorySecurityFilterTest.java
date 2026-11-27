@@ -1177,6 +1177,131 @@ class RepositorySecurityFilterTest {
   }
 
   @Test
+  void configuredRepositoryAuthorizesAnonymousPutWithAnonymousRoles() throws Exception {
+    StubAuthenticationService authentication = new StubAuthenticationService(subject("anonymous"));
+    RecordingDecisionService decisions = new RecordingDecisionService(AccessDecision.allow());
+    RepositorySecurityFilter filter = anonymousWriteFilter(authentication, decisions, " maven-snapshots , other ");
+    ResponseState response = new ResponseState();
+    ChainState chain = new ChainState();
+
+    filter.doFilter(
+        request("PUT", "/repository/maven-snapshots/com/acme/app/1.0-SNAPSHOT/app-1.0-20261106.142814-1.pom"),
+        response.proxy(),
+        chain);
+
+    assertEquals(1, authentication.anonymousCalls);
+    assertEquals(1, chain.calls);
+    assertEquals("anonymous", decisions.subject.userId());
+    assertEquals(PermissionAction.EDIT, decisions.permission.action());
+  }
+
+  @Test
+  void configuredRepositoryAuthorizesAnonymousDeleteWithAnonymousRoles() throws Exception {
+    StubAuthenticationService authentication = new StubAuthenticationService(subject("anonymous"));
+    RecordingDecisionService decisions = new RecordingDecisionService(AccessDecision.allow());
+    RepositorySecurityFilter filter = anonymousWriteFilter(authentication, decisions, "maven-snapshots");
+    ResponseState response = new ResponseState();
+    ChainState chain = new ChainState();
+
+    filter.doFilter(
+        request("DELETE", "/repository/maven-snapshots/com/acme/app/1.0-SNAPSHOT/app.pom"),
+        response.proxy(),
+        chain);
+
+    assertEquals(1, chain.calls);
+    assertEquals(PermissionAction.DELETE, decisions.permission.action());
+  }
+
+  @Test
+  void anonymousWriteStillChallengesWhenAnonymousRolesLackPermission() throws Exception {
+    StubAuthenticationService authentication = new StubAuthenticationService(subject("anonymous"));
+    RecordingDecisionService decisions = new RecordingDecisionService(AccessDecision.deny("missing permission"));
+    RepositorySecurityFilter filter = anonymousWriteFilter(authentication, decisions, "maven-snapshots");
+    ResponseState response = new ResponseState();
+    ChainState chain = new ChainState();
+
+    filter.doFilter(
+        request("PUT", "/repository/maven-snapshots/com/acme/app/1.0-SNAPSHOT/app.pom"),
+        response.proxy(),
+        chain);
+
+    assertEquals(1, authentication.anonymousCalls);
+    assertEquals(0, chain.calls);
+    assertEquals(HttpServletResponse.SC_UNAUTHORIZED, response.status);
+    assertEquals("Basic realm=\"kkrepo\"", response.headers.get("WWW-Authenticate"));
+  }
+
+  @Test
+  void anonymousWriteIsLimitedToExactlyConfiguredRepositoryNames() throws Exception {
+    for (String configured : List.of("", "maven-snapshot", "Maven-Snapshots", "maven-*")) {
+      StubAuthenticationService authentication = new StubAuthenticationService(subject("anonymous"));
+      RepositorySecurityFilter filter = anonymousWriteFilter(
+          authentication, new RecordingDecisionService(AccessDecision.allow()), configured);
+      ResponseState response = new ResponseState();
+      ChainState chain = new ChainState();
+
+      filter.doFilter(
+          request("PUT", "/repository/maven-snapshots/com/acme/app/1.0-SNAPSHOT/app.pom"),
+          response.proxy(),
+          chain);
+
+      assertEquals(0, authentication.anonymousCalls, configured);
+      assertEquals(0, chain.calls, configured);
+      assertEquals(HttpServletResponse.SC_UNAUTHORIZED, response.status, configured);
+    }
+  }
+
+  @Test
+  void anonymousWriteNeverAppliesToBrowserSendablePost() throws Exception {
+    StubAuthenticationService authentication = new StubAuthenticationService(subject("anonymous"));
+    RepositorySecurityFilter filter = anonymousWriteFilter(
+        authentication, new RecordingDecisionService(AccessDecision.allow()), "maven-snapshots");
+    ResponseState response = new ResponseState();
+    ChainState chain = new ChainState();
+
+    filter.doFilter(
+        request("POST", "/repository/maven-snapshots/com/acme/app/1.0-SNAPSHOT/app.pom"),
+        response.proxy(),
+        chain);
+
+    assertEquals(0, authentication.anonymousCalls);
+    assertEquals(0, chain.calls);
+    assertEquals(HttpServletResponse.SC_UNAUTHORIZED, response.status);
+  }
+
+  @Test
+  void invalidExplicitCredentialDoesNotDowngradeToAnonymousWrite() throws Exception {
+    StubAuthenticationService authentication = new StubAuthenticationService(subject("anonymous"));
+    RepositorySecurityFilter filter = anonymousWriteFilter(
+        authentication, new RecordingDecisionService(AccessDecision.allow()), "maven-snapshots");
+    ResponseState response = new ResponseState();
+    ChainState chain = new ChainState();
+
+    filter.doFilter(
+        request("PUT", "/repository/maven-snapshots/com/acme/app/1.0-SNAPSHOT/app.pom", Map.of(),
+            Map.of("Authorization", "Basic d3Jvbmc6d3Jvbmc="), null, null, null, 0),
+        response.proxy(),
+        chain);
+
+    assertEquals(0, authentication.anonymousCalls);
+    assertEquals(0, chain.calls);
+    assertEquals(HttpServletResponse.SC_UNAUTHORIZED, response.status);
+  }
+
+  private static RepositorySecurityFilter anonymousWriteFilter(
+      StubAuthenticationService authentication,
+      RecordingDecisionService decisions,
+      String repositories) {
+    RepositorySecurityFilter filter = filter(
+        authentication,
+        decisions,
+        new FakeRepositoryDao(repository("maven-snapshots", RepositoryFormat.MAVEN2, RepositoryType.HOSTED)),
+        true);
+    filter.setAnonymousWriteRepositories(repositories);
+    return filter;
+  }
+
+  @Test
   void npmTokenLoginRouteBypassesRepositoryContentPermissionFilter() throws Exception {
     StubAuthenticationService authentication = new StubAuthenticationService(subject("anonymous"));
     RecordingDecisionService decisions = new RecordingDecisionService(AccessDecision.deny("should not be checked"));
