@@ -25,7 +25,7 @@ class UiSettingsControllerTest {
     assertEquals(java.util.List.of("browser", "zh-CN", "en", "fr", "de", "es", "it", "pt-BR", "nl", "pl", "ru",
         "uk", "ja", "ko", "tr"), view.supportedDefaultLanguages());
     assertEquals(
-        java.util.List.of("default", "indigo", "ocean", "sunset", "jfrog", "nexus"),
+        java.util.List.of("default", "indigo", "ocean", "sunset", "jfrog", "nexus", "dark"),
         view.supportedDefaultThemes());
   }
 
@@ -74,7 +74,7 @@ class UiSettingsControllerTest {
         new RecordingUiSettingsDao(new UiSettingsRecord("browser", "default", null));
     UiSettingsController controller = new UiSettingsController(dao);
 
-    for (String theme : java.util.List.of("ocean", "sunset", "jfrog", "nexus")) {
+    for (String theme : java.util.List.of("ocean", "sunset", "jfrog", "nexus", "dark")) {
       UiSettingsController.UiSettingsView view =
           controller.update(new UiSettingsController.UiSettingsCommand(null, theme));
 

@@ -142,6 +142,18 @@ class BrowseUiThemeContractTest {
     assertEquals(customPropertyNames(defaultTheme), customPropertyNames(nexusTheme));
   }
 
+  @Test
+  void darkThemeImplementsTheCompleteSharedTokenContract() throws IOException {
+    String defaultTheme = resource("/META-INF/resources/browse/assets/themes/default.css");
+    String darkTheme = resource("/META-INF/resources/browse/assets/themes/dark.css");
+
+    assertTrue(darkTheme.contains("color-scheme: dark"));
+    assertTrue(darkTheme.contains("--canvas: #0a0b0b"));
+    assertTrue(darkTheme.contains("--topbar: #000000"));
+    assertTrue(darkTheme.contains(":root[data-theme=\"dark\"] .nx-content"));
+    assertEquals(customPropertyNames(defaultTheme), customPropertyNames(darkTheme));
+  }
+
   private Set<String> customPropertyNames(String css) {
     Set<String> names = new HashSet<>();
     Matcher matcher = Pattern.compile("(--[a-z0-9-]+)\\s*:").matcher(css);

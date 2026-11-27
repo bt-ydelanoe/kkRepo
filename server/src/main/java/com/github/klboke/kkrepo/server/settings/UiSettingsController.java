@@ -26,7 +26,8 @@ public class UiSettingsController {
       UiSettingsDao.THEME_OCEAN,
       UiSettingsDao.THEME_SUNSET,
       UiSettingsDao.THEME_JFROG,
-      UiSettingsDao.THEME_NEXUS);
+      UiSettingsDao.THEME_NEXUS,
+      UiSettingsDao.THEME_DARK);
 
   private final UiSettingsDao uiSettingsDao;
 

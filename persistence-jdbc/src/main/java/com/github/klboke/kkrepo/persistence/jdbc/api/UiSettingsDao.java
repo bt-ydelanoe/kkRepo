@@ -21,6 +21,7 @@ public interface UiSettingsDao {
   String THEME_SUNSET = "sunset";
   String THEME_JFROG = "jfrog";
   String THEME_NEXUS = "nexus";
+  String THEME_DARK = "dark";
   String DEFAULT_THEME = THEME_DEFAULT;
 
   static String normalizeDefaultLanguage(String defaultLanguage) {
